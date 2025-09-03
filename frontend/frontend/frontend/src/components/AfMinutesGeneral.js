@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
-import logo from './anna_university_logo.png'; // Import the logo
+import logo from './anna_university_logo.png'; // Make sure this path is correct
 
 const commonStyles = {
     container: {
@@ -113,42 +112,6 @@ const commonStyles = {
         minHeight: '800px',
         border: '1px solid #ccc',
     },
-    previewContent: {
-        fontFamily: 'Times New Roman, serif',
-        lineHeight: '1.4',
-        padding: '20mm',
-        fontSize: '10pt',
-    },
-    previewTable: {
-        width: '100%',
-        borderCollapse: 'collapse',
-        marginTop: '1rem',
-        marginBottom: '2rem',
-        fontSize: '0.9rem',
-    },
-    previewTableTh: {
-        border: '1px solid #000',
-        padding: '8px',
-        backgroundColor: '#f2f2f2',
-        textAlign: 'center',
-    },
-    previewTableTd: {
-        border: '1px solid #000',
-        padding: '8px',
-    },
-    signatureContainer: {
-        display: 'flex',
-        justifyContent: 'flex-end',
-        marginTop: '4rem',
-    },
-    signatureBlock: {
-        textAlign: 'center',
-        width: 'auto',
-    },
-    signatureLine: {
-        borderTop: '1px solid #000',
-        marginBottom: '0.5rem',
-    },
     statusMessageContainer: {
         position: 'fixed',
         top: '20px',
@@ -193,42 +156,35 @@ const getDisplayDate = (dateString) => {
 };
 
 const numToWords = (num) => {
+    if (typeof num !== 'number') return '';
     const a = ['', 'one ', 'two ', 'three ', 'four ', 'five ', 'six ', 'seven ', 'eight ', 'nine ', 'ten ', 'eleven ', 'twelve ', 'thirteen ', 'fourteen ', 'fifteen ', 'sixteen ', 'seventeen ', 'eighteen ', 'nineteen '];
     const b = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-    const g = ['', 'thousand', 'lakh', 'crore'];
-
+    
     const numToStr = (n, s) => {
-        let res = '';
-        if (n >= 100) {
-            res += a[Math.floor(n / 100)] + 'hundred ';
-            n %= 100;
-        }
+        let str = '';
         if (n > 19) {
-            res += b[Math.floor(n / 10)] + ' ' + a[n % 10];
+            str += b[Math.floor(n / 10)] + a[n % 10];
         } else {
-            res += a[n];
+            str += a[n];
         }
-        if (n > 0) {
-            res += s + ' ';
+        if (n) {
+            str += s;
         }
-        return res;
+        return str;
     };
 
     let result = '';
-    let crore = Math.floor(num / 10000000);
-    num %= 10000000;
-    let lakh = Math.floor(num / 100000);
-    num %= 100000;
-    let thousand = Math.floor(num / 1000);
-    num %= 1000;
+    result += numToStr(Math.floor(num / 10000000) % 100, 'crore ');
+    result += numToStr(Math.floor(num / 100000) % 100, 'lakh ');
+    result += numToStr(Math.floor(num / 1000) % 100, 'thousand ');
+    result += numToStr(Math.floor(num / 100) % 10, 'hundred ');
 
-    if (crore > 0) result += numToStr(crore, 'crore');
-    if (lakh > 0) result += numToStr(lakh, 'lakh');
-    if (thousand > 0) result += numToStr(thousand, 'thousand');
-    if (num > 0) result += numToStr(num, '');
+    if (num > 100 && num % 100 > 0) {
+        result += 'and ';
+    }
+    result += numToStr(num % 100, '');
 
-    result = result.replace(/\s+/g, ' ').trim().replace(/and/g, '').replace(' ', ' and ').replace('hundred and ', 'hundred ').replace(/zero/g, '').trim() + ' only';
-    return result;
+    return result.trim().replace(/\s\s+/g, ' ') + ' only';
 };
 
 
@@ -323,7 +279,7 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
                     negotiatedQuotation: existingData.negotiatedQuotation || {
                         firmName: lowestCostVendor?.name || '',
                         totalCost: lowestCostVendor?.netValue || 0,
-                        items: dataStep4.itemsForComparison.map(item => ({
+                        items: dataStep4.itemsForComparison?.map(item => ({
                             itemName: item.description,
                             quantity: item.quantity,
                             basicPrice: lowestCostVendor?.quotedItems.find(qi => qi.itemDescription === item.description)?.ratePerUnit || 0,
@@ -341,7 +297,7 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
                     isBuyback: dataStep1.isBuyBack || false,
                     status: existingData.status || 'draft',
                     itemDescription: existingData.itemDescription || itemDescriptionText || '',
-                    quantity: existingData.quantity || dataStep4.itemsForComparison.reduce((sum, item) => sum + (parseInt(item.quantity) || 0), 0),
+                    quantity: existingData.quantity || dataStep4.itemsForComparison?.reduce((sum, item) => sum + (parseInt(item.quantity) || 0), 0),
                     quotationDueDate: dataStep3.quotationDueDate || '',
                 };
 
@@ -427,132 +383,53 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
         }
     };
     
+    // --- REFACTORED PDF GENERATION FUNCTION ---
     const generatePDF = () => {
-        const doc = new jsPDF();
-        const margin = 20;
-        let y = margin;
-        const pageWidth = doc.internal.pageSize.width;
-        const lineHeight = 10;
-        const logoHeight = 25;
-        const logoWidth = 25;
-        const logoX = 20;
-        const logoY = y;
-        const textX = logoX + logoWidth + 10;
+        setStatus('Generating PDF...');
+        setMessageType('warning');
+        const input = document.getElementById('pdf-preview-content');
+        if (!input) {
+            console.error("PDF content element not found.");
+            setStatus('PDF preview element is missing from the page.');
+            setMessageType('error');
+            return;
+        }
 
-        doc.addImage(logo, 'PNG', logoX, logoY, logoWidth, logoHeight);
-        y += 10;
+        html2canvas(input, {
+            scale: 2, // Use a higher scale for better image quality
+            useCORS: true,
+        }).then(canvas => {
+            const imgData = canvas.toDataURL('image/png');
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const canvasWidth = canvas.width;
+            const canvasHeight = canvas.height;
+            const canvasAspectRatio = canvasWidth / canvasHeight;
+            const pdfAspectRatio = pdfWidth / pdfHeight;
 
-        doc.setFontSize(15);
-        doc.setFont('helvetica', 'bold');
-        doc.text('DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING', textX, y);
-        y += lineHeight;
-        doc.text('COLLEGE OF ENGINEERING, GUINDY CAMPUS', textX, y);
-        y += lineHeight;
-        doc.text('ANNA UNIVERSITY, CHENNAI - 600 025', textX, y);
-        y += lineHeight * 2;
+            let finalWidth, finalHeight;
 
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(12);
-        doc.text(`Date: ${getDisplayDate(formData.date)}`, pageWidth - margin, y, { align: 'right' });
-        y += lineHeight * 2;
-
-        doc.setFont('helvetica', 'bold');
-        doc.text(`MINUTES OF THE PURCHASE COMMITTEE MEETING HELD ON ${getDisplayDate(formData.date)} AT ${formData.time} AT THE DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING`, margin, y, { maxWidth: pageWidth - 2 * margin });
-        doc.underline(margin, y + 1, pageWidth - margin, y + 1);
-        y += lineHeight * 2;
-
-        doc.text(`Sub: ${formData.subject}`, margin, y);
-        y += lineHeight;
-
-        doc.text(`Ref: ${formData.reference}`, margin, y);
-        y += lineHeight * 2;
-
-        doc.setFont('helvetica', 'bold');
-        doc.text('Introduction:', margin, y);
-        y += lineHeight;
-        doc.setFont('helvetica', 'normal');
-
-        const lowestVendorName = formData.lowestQuotation?.firmName || 'XXX';
-        const lowestVendorAddress = formData.lowestQuotation?.vendorAddress || 'XXX';
-        const quotationDueDate = getDisplayDate(formData.quotationDueDate);
-        
-        const introText = `The Department of Computer Science and Engineering intends to purchase ${formData.itemDescription}. Purchase enquiries were sent to Fifteen Companies dealing with ${formData.subject}. ${formData.quotationsReceived} quotations were received for the supply of above items. ${formData.quotationsReceived} were received within the due date. Approval was sought from the Registrar for quotes received on ${quotationDueDate}. Based on Finance officer and Internal Audit submission to the Registrar Quote received and the quote dispatched has been accepted for preparing comparative statement. The Quote Dispatched on ${quotationDueDate} is not considered for comparative Statement. All the ${formData.quotationsReceived} received were found to be in order. ${lowestVendorName} ${lowestVendorAddress} has quoted the lowest total cost as per the details given below.`;
-        
-        const splitIntro = doc.splitTextToSize(introText, pageWidth - 2 * margin);
-        doc.text(splitIntro, margin, y);
-        y += splitIntro.length * lineHeight;
-        
-        doc.text(`Grand Total: ${formData.lowestQuotation?.totalCost.toLocaleString('en-IN') || 0}/-`, pageWidth - margin, y, { align: 'right' });
-        y += lineHeight * 2;
-
-        const approvalText = `The Vice-Chancellor’s approval has also been obtained for the decision made by the HOD based on the Finance Officer and Internal audit submission.`;
-        const splitApproval = doc.splitTextToSize(approvalText, pageWidth - (2 * margin));
-        doc.text(splitApproval, margin, y);
-        y += splitApproval.length * lineHeight;
-        
-        doc.text('The price after negotiation is as mentioned below:', margin, y);
-        y += lineHeight;
-
-        const tableColumn = ['Sl.No', 'Item Description', 'Quantity', 'Basic Price ₹', 'Amount ₹', 'GST Amount ₹', 'Total Cost ₹'];
-        const tableRows = formData.negotiatedQuotation.items.map((item, idx) => [
-            idx + 1,
-            item.itemName,
-            `${item.quantity} Nos`,
-            `${item.basicPrice.toLocaleString('en-IN')}/-`,
-            `${(item.basicPrice * item.quantity).toLocaleString('en-IN')}/-`,
-            `${item.tax.toLocaleString('en-IN')}/-`,
-            `${item.totalCost.toLocaleString('en-IN')}/-`
-        ]);
-
-        doc.autoTable({
-            startY: y,
-            head: [tableColumn],
-            body: tableRows,
-            theme: 'grid',
-            margin: { left: margin, right: margin }
-        });
-        y = doc.lastAutoTable.finalY + lineHeight;
-
-        doc.text(`Grand Total: ${formData.negotiatedQuotation.totalCost.toLocaleString('en-IN')}/-`, pageWidth - margin, y, { align: 'right' });
-        y += lineHeight;
-
-        const amountInWords = numToWords(formData.negotiatedQuotation.totalCost);
-        doc.text(`(Rupees ${amountInWords})`, margin, y);
-        y += lineHeight * 2;
-
-        doc.text(`The purchase committee recommends to place order with ${formData.negotiatedQuotation.firmName} for the purchase of the above items.`, margin, y);
-        y += lineHeight;
-        doc.text(`The expenditure involved in this purchase is Rs. ${formData.negotiatedQuotation.totalCost.toLocaleString('en-IN')} inclusive of GST, delivery and all other charges.`, margin, y);
-        y += lineHeight;
-        doc.text(`The expenditure relating to the above would be booked under the Head of Account "${formData.headOfAccount}".`, margin, y);
-        y += lineHeight * 4;
-
-        doc.setFontSize(12);
-        doc.setFont('helvetica', 'bold');
-        doc.text('Attendees / Signatures:', margin, y);
-        y += lineHeight * 2;
-        
-        const attendeesPerPage = 4;
-        const attendeeColumns = 2;
-        const attendeesPerColumn = attendeesPerPage / attendeeColumns;
-        const columnWidth = (pageWidth - 2 * margin) / attendeeColumns;
-        const attendeeLineHeight = 15;
-
-        formData.attendees.forEach((attendee, index) => {
-            if (y + attendeeLineHeight > doc.internal.pageSize.height - margin) {
-                doc.addPage();
-                y = margin;
+            if (canvasAspectRatio > pdfAspectRatio) {
+                finalWidth = pdfWidth;
+                finalHeight = pdfWidth / canvasAspectRatio;
+            } else {
+                finalHeight = pdfHeight;
+                finalWidth = pdfHeight * canvasAspectRatio;
             }
-            const columnIndex = index % attendeeColumns;
-            const rowIndex = Math.floor(index / attendeeColumns);
-            const xOffset = margin + columnIndex * columnWidth;
 
-            doc.setFont('helvetica', 'normal');
-            doc.text(attendee.name.trim(), xOffset, y + (rowIndex * attendeeLineHeight) + 5);
-            doc.text(attendee.designation, xOffset, y + (rowIndex * attendeeLineHeight) + 10);
+            const x = (pdfWidth - finalWidth) / 2;
+            const y = (pdfHeight - finalHeight) / 2;
+
+            pdf.addImage(imgData, 'PNG', x, y, finalWidth, finalHeight);
+            pdf.save(`Minutes_${formData.purchaseId}.pdf`);
+            setStatus('PDF downloaded successfully!');
+            setMessageType('success');
+        }).catch(error => {
+            console.error('Failed to generate PDF with html2canvas:', error);
+            setStatus('Failed to generate PDF. Check console for details.');
+            setMessageType('error');
         });
-
-        doc.save(`Minutes_${formData.purchaseId}.pdf`);
     };
 
     const renderPdfContent = () => {
@@ -566,10 +443,10 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
         const lowestTotalCost = formData.lowestQuotation?.totalCost || 0;
         const quotationDueDate = getDisplayDate(formData.quotationDueDate);
 
-        const dynamicSubject = `DCSE - Purchase of ${formData.subject} - Approval - Request - Reg.`;
+        const dynamicSubject = `DCSE - Purchase of ${formData.itemDescription} - Approval - Request - Reg.`;
 
         return (
-            <div id="pdf-preview-content" style={{ padding: '20mm', fontFamily: 'Times New Roman, serif', color: 'black' }}>
+            <div id="pdf-preview-content" style={{ padding: '20mm', fontFamily: 'Times New Roman, serif', color: 'black', backgroundColor: 'white' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', gap: '20px' }}>
                     <img src={logo} alt="Anna University Logo" style={{ height: '80px' }} />
                     <div style={{ textAlign: 'center' }}>
@@ -601,7 +478,7 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
                     Purchase enquiries were sent to Fifteen Companies dealing with {formData.subject}. {formData.quotationsReceived} quotations were received for the supply of above items. {formData.quotationsReceived} were received within the due date. Approval was sought from the Registrar for quotes received on {quotationDueDate}. Based on Finance officer and Internal Audit submission to the Registrar Quote received and the quote dispatched has been accepted for preparing comparative statement. The Quote Dispatched on {quotationDueDate} is not considered for comparative Statement. All the {formData.quotationsReceived} received were found to be in order. {lowestCostVendorName} {lowestVendorAddress} has quoted the lowest total cost as per the details given below.
                 </p>
 
-                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px', fontSize: '0.9rem' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px', fontSize: '0.9rem', border: '1px solid black' }}>
                     <thead>
                         <tr>
                             <th style={{ border: '1px solid black', padding: '8px' }}>Sl.No</th>
@@ -637,7 +514,7 @@ function AfMinutesGeneralForm({ purchaseId, onNextStep, onPreviousStep }) {
 
                 <p style={{ textIndent: '1rem', marginBottom: '10px' }}>The price after negotiation is as mentioned below:</p>
 
-                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px', fontSize: '0.9rem' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '16px', fontSize: '0.9rem', border: '1px solid black' }}>
                     <thead>
                         <tr>
                             <th style={{ border: '1px solid black', padding: '8px' }}>Sl.No</th>

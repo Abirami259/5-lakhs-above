@@ -55,13 +55,9 @@ function PurchaseDetails({ purchase, onBackToDashboard, onStepChange, onPurchase
         }
     };
 
-    // --- NEWLY ADDED FUNCTION ---
-    // This function handles clicks on the step navigator circles
     const handleStepClick = (stepNumber) => {
-        // Allow navigation only to completed steps or the current active step
         if (stepNumber <= currentStep) {
             setCurrentStep(stepNumber);
-            // Also update the backend so the progress is saved if the user refreshes
             if (onStepChange) {
                 onStepChange(stepNumber, purchase.purchaseId);
             }
@@ -76,6 +72,13 @@ function PurchaseDetails({ purchase, onBackToDashboard, onStepChange, onPurchase
         );
     }
 
+    // --- NEWLY ADDED: Function to format the date ---
+    const getFormattedDate = (dateString) => {
+        if (!dateString) return 'N/A';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('en-GB'); // Format: DD/MM/YYYY
+    };
+
     return (
         <div style={styles.detailsContainer}>
             <button onClick={onBackToDashboard} style={styles.backButton}>
@@ -86,6 +89,8 @@ function PurchaseDetails({ purchase, onBackToDashboard, onStepChange, onPurchase
             <div style={styles.purchaseInfo}>
                 <p><strong>Purchase ID:</strong> {purchase.purchaseId}</p>
                 <p><strong>Status:</strong> {purchase.status}</p>
+                {/* --- NEWLY ADDED: The Date column --- */}
+                <p><strong>Date Created:</strong> {getFormattedDate(purchase.createdAt)}</p>
                 <p><strong>Estimated Cost:</strong> ₹{purchase.estimatedCost.toLocaleString('en-IN')}</p>
                 <p><strong>Requested By:</strong> {purchase.requestedBy}</p>
             </div>
@@ -99,12 +104,11 @@ function PurchaseDetails({ purchase, onBackToDashboard, onStepChange, onPurchase
                     return (
                         <div
                             key={index}
-                            // --- UPDATED LOGIC for style and onClick ---
                             style={{
                                 ...styles.stepCircle,
                                 backgroundColor: isCompleted ? '#00C853' : (isActive ? '#3A8DFF' : '#415A77'),
-                                cursor: (stepNumber <= currentStep) ? 'pointer' : 'default', // Make past/current steps clickable
-                                opacity: (stepNumber <= currentStep) ? 1 : 0.5, // Dim future steps
+                                cursor: (stepNumber <= currentStep) ? 'pointer' : 'default',
+                                opacity: (stepNumber <= currentStep) ? 1 : 0.5,
                             }}
                             title={stepName}
                             onClick={() => handleStepClick(stepNumber)}
@@ -118,8 +122,6 @@ function PurchaseDetails({ purchase, onBackToDashboard, onStepChange, onPurchase
             <h3 style={styles.currentStepText}>
                 Current Step ({currentStep}): {steps[currentStep - 1] || 'Unknown Step'}
             </h3>
-
-            {/* No changes needed for the components below */}
             
             {currentStep === 1 && <AfMinutesMeeting purchaseId={purchase.purchaseId} onNextStep={handleNextStep} onPreviousStep={handlePreviousStep} />}
             {currentStep === 2 && <AfConvenerApproval purchaseId={purchase.purchaseId} onNextStep={handleNextStep} onPreviousStep={handlePreviousStep} />}

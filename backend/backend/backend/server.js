@@ -32,7 +32,7 @@ app.use(express.json());
 
 // MongoDB connection - Best practice with async/await
 // Removed deprecated options and added more robust error handling
-const dbURI = 'mongodb://127.0.0.1:27017/purchase-portal';
+const dbURI = 'mongodb://127.0.0.1:27017/Afpurchase-portal';
 
 const connectDB = async () => {
     try {

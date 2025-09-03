@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import html2canvas from 'html2canvas';
+import html2canvas from 'html2canvas'; // Note: This is no longer used by the PDF download function but is kept here to avoid breaking other parts of your app.
 import jsPDF from 'jspdf';
 import "jspdf-autotable";
 
@@ -210,7 +210,7 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
         meetingDate: getFormattedDate(),
         meetingTime: '',
         meetingLocation: "",
-        productLocation: "", // New field for product location
+        productLocation: "",
         committeeMembers: [
             { slNo: 1, name: '', designation: '', department: '' }
         ],
@@ -237,11 +237,11 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
                 const existingData = responseMinutes.ok ? await responseMinutes.json() : {};
 
                 setFormData(prevData => {
-                    const loadedCommitteeMembers = existingData.committeeMembers && existingData.committeeMembers.length > 0 
-                        ? existingData.committeeMembers 
+                    const loadedCommitteeMembers = existingData.committeeMembers && existingData.committeeMembers.length > 0
+                        ? existingData.committeeMembers
                         : [{ slNo: 1, name: '', designation: '', department: '' }];
 
-                    const loadedItemsToReplace = existingData.itemsToReplace && existingData.itemsToReplace.length > 0 
+                    const loadedItemsToReplace = existingData.itemsToReplace && existingData.itemsToReplace.length > 0
                         ? existingData.itemsToReplace.map((item, index) => ({
                             slNo: index + 1,
                             itemDescription: item.itemDescription,
@@ -258,7 +258,7 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
                         meetingDate: existingData.meetingDate || getFormattedDate(),
                         meetingTime: existingData.meetingTime || '',
                         meetingLocation: existingData.meetingLocation || '',
-                        productLocation: existingData.productLocation || '', // Load existing product location
+                        productLocation: existingData.productLocation || '',
                         committeeMembers: loadedCommitteeMembers,
                         itemsToReplace: loadedItemsToReplace,
                         isCompleted: existingData.isCompleted || false,
@@ -284,28 +284,119 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
         loadData();
     }, [purchaseId]);
 
+    // ==================================================================
+    // === THIS IS THE CORRECTED AND REPLACED PDF GENERATION FUNCTION ===
+    // ==================================================================
     const handleGenerateDownloadPdf = (fileName) => {
-        const input = document.getElementById('pdf-preview-content');
-        if (!input) {
-            console.error('Element not found: pdf-preview-content');
-            return;
-        }
+        setStatus('Generating PDF...');
+        setMessageType('warning');
 
-        html2canvas(input, {
-            scale: 2,
-            useCORS: true,
-        }).then((canvas) => {
-            const imgData = canvas.toDataURL('image/png');
-            const pdf = new jsPDF('p', 'mm', 'a4');
-            const imgWidth = 210;
-            const imgHeight = canvas.height * imgWidth / canvas.width;
-            pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
-            pdf.save(fileName);
-        }).catch(error => {
+        try {
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pageWidth = doc.internal.pageSize.getWidth();
+            let y = 20; // This will be our vertical cursor
+
+            // --- Document Titles ---
+            const displayProductName = formData.subject || 'BATTERIES FOR UPS';
+
+            doc.setFontSize(14);
+            doc.setFont(undefined, 'bold');
+
+            // CORRECTED: Underline using the 'flags' option within doc.text()
+            const title1 = 'MINUTES OF THE MEETING OF TECHNICAL COMMITTEE';
+            const title1Width = doc.getTextWidth(title1);
+            doc.text(title1, (pageWidth - title1Width) / 2, y, { flags: 'underline' });
+            y += 8;
+
+            const title2 = `PURCHASE OF ${displayProductName.toUpperCase()}`;
+            const title2Width = doc.getTextWidth(title2);
+            doc.text(title2, (pageWidth - title2Width) / 2, y, { flags: 'underline' });
+            y += 15;
+
+            // Reset font for the body
+            doc.setFontSize(11);
+            doc.setFont(undefined, 'normal');
+
+            // --- Introduction Paragraph ---
+            const introText = `The Technical Committee constituted for the Department of Computer Science and Engineering met on ${getDisplayDate(formData.meetingDate)} at ${formData.meetingTime || 'N/A'} in the ${formData.meetingLocation || 'N/A'} to replace the ${displayProductName} available in the ${formData.productLocation || 'N/A'}, with the following Members:`;
+            const splitIntro = doc.splitTextToSize(introText, pageWidth - 40); // 20mm margin left/right
+            doc.text(splitIntro, 20, y);
+            y += (splitIntro.length * 5) + 5; // Adjust y position
+
+            // --- Committee Members Table ---
+            const membersHead = [['Sl. No.', 'Name', 'Designation', 'Department']];
+            const membersBody = formData.committeeMembers.map(m => [m.slNo, m.name, m.designation, m.department]);
+
+            doc.autoTable({
+                startY: y,
+                head: membersHead,
+                body: membersBody,
+                theme: 'grid',
+                headStyles: { fillColor: [220, 220, 220], textColor: 0 },
+                margin: { left: 20, right: 20 },
+            });
+            y = doc.autoTable.previous.finalY + 10;
+
+            // --- Second Paragraph ---
+            const observationText = 'The Technical Committee members observed that the following items are not in working condition:';
+            doc.text(observationText, 20, y);
+            y += 10;
+
+            // --- Items to Replace Table ---
+            const itemsHead = [['Sl. No.', 'Item Description', 'Location', 'Quantity', 'Stock Entry']];
+            const itemsBody = formData.itemsToReplace.map(item => [item.slNo, item.itemDescription, item.location, item.quantity, item.stockEntry]);
+
+            doc.autoTable({
+                startY: y,
+                head: itemsHead,
+                body: itemsBody,
+                theme: 'grid',
+                headStyles: { fillColor: [220, 220, 220], textColor: 0 },
+                margin: { left: 20, right: 20 },
+            });
+            y = doc.autoTable.previous.finalY + 10;
+
+            // --- Recommendation Paragraph ---
+            const recommendationText = 'Hence, the Technical committee members recommended that, the above items may be replaced under buy back scheme.';
+            const splitRecommendation = doc.splitTextToSize(recommendationText, pageWidth - 40);
+            doc.text(splitRecommendation, 20, y);
+            y = doc.autoTable.previous.finalY + 40; // Add significant space for signatures
+
+            // --- Signatures Section (Improved Alignment) ---
+            const signatureBody = [
+                // First row for signature space
+                formData.committeeMembers.map(() => '\n\n\n'),
+                // Second row for names
+                formData.committeeMembers.map(member => member.name || 'Name'),
+                // Third row for designation
+                formData.committeeMembers.map(member => member.designation || 'Designation'),
+                // Fourth row for department
+                formData.committeeMembers.map(member => member.department || 'Department'),
+            ];
+
+            doc.autoTable({
+                startY: y,
+                body: signatureBody,
+                theme: 'plain', // No borders
+                styles: {
+                    halign: 'center',
+                    fontSize: 10,
+                },
+                columnStyles: {
+                    0: { cellWidth: 'auto' },
+                },
+            });
+
+            // Save the PDF
+            doc.save(fileName);
+            setStatus('PDF generated and downloaded successfully!');
+            setMessageType('success');
+
+        } catch (error) {
             console.error('Error generating PDF:', error);
             setStatus('Failed to generate PDF. Please try again.');
             setMessageType('error');
-        });
+        }
     };
 
     const handleChange = (e) => {
@@ -375,8 +466,8 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
             if (!formData.meetingDate) throw new Error('Meeting Date is required.');
             if (!formData.meetingTime) throw new Error('Meeting Time is required.');
             if (!formData.meetingLocation) throw new Error('Meeting Location is required.');
-            if (!formData.productLocation) throw new Error('Product Location is required.'); // New validation
-            
+            if (!formData.productLocation) throw new Error('Product Location is required.');
+
             if (formData.committeeMembers.length === 0 || formData.committeeMembers.some(m => !m.name)) {
                 throw new Error('Please add at least one committee member with a name.');
             }
@@ -392,13 +483,13 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
                 meetingDate: formData.meetingDate,
                 meetingTime: formData.meetingTime,
                 meetingLocation: formData.meetingLocation,
-                productLocation: formData.productLocation, // Include in payload
+                productLocation: formData.productLocation,
                 committeeMembers: formData.committeeMembers,
                 committeeRecommendation: 'The committee recommended that the items be replaced under buy back scheme.',
                 itemsToReplace: formData.itemsToReplace,
                 isCompleted: isCompleting,
             };
-            
+
             console.log("DEBUG: Payload being sent to backend:", payload);
 
             const response = await fetch(url, {
@@ -504,7 +595,7 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
                         )}
                     </tbody>
                 </table>
-                
+
                 <p style={{ textIndent: '1rem' }}>
                     Hence, the Technical committee members recommended that, the above items may be replaced under buy back scheme.
                 </p>
@@ -535,23 +626,29 @@ function AfMinutesMeeting({ purchaseId, onNextStep, onPreviousStep }) {
             )}
             <div style={commonStyles.formSection}>
                 <h2 className="text-xl font-semibold text-blue-300 mb-4">Meeting Details</h2>
-                
+
                 <div style={commonStyles.formGroup}>
                     <label style={commonStyles.label}>Meeting Location</label>
                     <input type="text" name="meetingLocation" value={formData.meetingLocation} onChange={handleChange} style={commonStyles.input} required />
                 </div>
                 
+                {/* === THIS IS THE NEWLY ADDED BLOCK === */}
+                <div style={commonStyles.formGroup}>
+                    <label style={commonStyles.label}>Meeting Date</label>
+                    <input type="date" name="meetingDate" value={formData.meetingDate} onChange={handleChange} style={commonStyles.input} required />
+                </div>
+                {/* ==================================== */}
+
                 <div style={commonStyles.formGroup}>
                     <label style={commonStyles.label}>Meeting Time</label>
                     <input type="time" name="meetingTime" value={formData.meetingTime} onChange={handleChange} style={commonStyles.input} required />
                 </div>
 
-                {/* New input for Product Location */}
                 <div style={commonStyles.formGroup}>
                     <label style={commonStyles.label}>Product Location</label>
                     <input type="text" name="productLocation" value={formData.productLocation} onChange={handleChange} style={commonStyles.input} required />
                 </div>
-                
+
                 <h3 className="text-lg font-semibold text-blue-300 mt-8 mb-4">Technical Committee Members</h3>
                 <table style={commonStyles.table}>
                     <thead>
